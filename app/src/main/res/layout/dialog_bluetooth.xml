@@ -21,7 +21,7 @@
         android:id="@+id/dialogMessage"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Please switch bluetooth off and on again to complete restart."
+        android:text="The service has been restarted."
         android:paddingBottom="16dp" />
 
     <LinearLayout

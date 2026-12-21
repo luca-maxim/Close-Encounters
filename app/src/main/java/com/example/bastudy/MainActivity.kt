@@ -1,12 +1,12 @@
 package com.example.bastudy
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ContentValues.TAG
 import android.content.Context
 import android.content.Intent
@@ -26,6 +26,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.Button
 import android.widget.ImageView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
@@ -35,8 +36,6 @@ import androidx.lifecycle.Observer
 import com.google.firebase.firestore.FirebaseFirestore
 import org.altbeacon.beacon.Beacon
 import org.altbeacon.beacon.BeaconManager
-import org.altbeacon.beacon.BeaconParser
-import org.altbeacon.beacon.BeaconTransmitter
 import org.altbeacon.beacon.Identifier
 import org.altbeacon.beacon.MonitorNotifier
 import org.altbeacon.beacon.RangeNotifier
@@ -87,20 +86,25 @@ class MainActivity : AppCompatActivity() {
     private val TAG_MONITORING = "MainActivity_Monitoring"
     private val TAG_RANGING = "MainActivity_Ranging"
     private val TAG_FIREBASE_MAIN = "MainActivity_Firebase"
-    private val TAG_BEACON_ADVERTISING = "MainActivity_BeaconAdvertising"
     private val TAG_BEACON_FOREGROUNGSERVICE = "MainActivity_BeaconForegroundService"
 
 
-    var bluetoothReceiver: BluetoothReceiver = BluetoothReceiver()
+    /**
+     * listeners are shared by all instances of MainActivity
+     * * restarting the service reuses them, so nothing is logged twice
+     * * running encounters and phone uses are kept
+     */
+    companion object{
+        private val bluetoothReceiver = BluetoothReceiver()
+        private var screenUnlockReceiver: BroadcastReceiver? = null
+        private var receiverContext: Context? = null
+        private var activeMonitoringObserver: Observer<Int>? = null
+    }
+
     val filter = IntentFilter().apply {
         addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_SCREEN_OFF)
     }
-
-    // required setup
-    private lateinit var bluetoothAdapter: BluetoothAdapter
-    private lateinit var bluetoothManager: BluetoothManager
-    private lateinit var locationManager: LocationManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,12 +131,14 @@ class MainActivity : AppCompatActivity() {
             startStudy_button = findViewById(R.id.bt_startStudyMain)
             startStudy_button.visibility = View.VISIBLE
             startStudy_button.setOnClickListener {
-                startBeaconScanService()
-                // set study duration (start date, switch mode date, end date)
-                setUpStudyStart()
-                startPulse(10_000)
-                AppPreferences.markStudyAsStarted(this)
-                startStudy_button.visibility = View.INVISIBLE
+                startWhenReady {
+                    startBeaconScanService()
+                    // set study duration (start date, switch mode date, end date)
+                    setUpStudyStart()
+                    startPulse(10_000)
+                    AppPreferences.markStudyAsStarted(this)
+                    startStudy_button.visibility = View.INVISIBLE
+                }
             }
         }
 
@@ -244,16 +250,18 @@ class MainActivity : AppCompatActivity() {
                 if(ContextCompat.checkSelfPermission(this, android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE) != PackageManager.PERMISSION_GRANTED){
                     val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                     this.startActivity(intent) }
-                startBeaconScanService()
-                startPulse(10_000)
+                startWhenReady {
+                    startBeaconScanService()
+                    startPulse(10_000)
 
-                val dialogBuilder = AlertDialog.Builder(this, R.style.CustomDialogStyle)
-                val dialogView = layoutInflater.inflate(R.layout.dialog_bluetooth, null)
-                dialogBuilder.setView(dialogView)
-                val alertDialog = dialogBuilder.create()
-                val buttonOK: Button = dialogView.findViewById(R.id.ok_button)
-                buttonOK.setOnClickListener { alertDialog.dismiss() }
-                alertDialog.show()
+                    val dialogBuilder = AlertDialog.Builder(this, R.style.CustomDialogStyle)
+                    val dialogView = layoutInflater.inflate(R.layout.dialog_bluetooth, null)
+                    dialogBuilder.setView(dialogView)
+                    val alertDialog = dialogBuilder.create()
+                    val buttonOK: Button = dialogView.findViewById(R.id.ok_button)
+                    buttonOK.setOnClickListener { alertDialog.dismiss() }
+                    alertDialog.show()
+                }
 
             } else if(menuItem.itemId == R.id.bt_linkToQuestionaire){
                 if(Date().after(AppPreferences.getEndDate(this))){
@@ -284,29 +292,6 @@ class MainActivity : AppCompatActivity() {
         popup.show()
     }
 
-    /**
-     * transmit custom altbeacon
-     * * other devices with app are scanning for this specific beacon
-     */
-    //TODO: delete because transmission in bluetoothReceiver
-    private fun startBeaconTransmission(context: Context){
-        customUUID = AppPreferences.getStudyUUID(context)
-        val beacon = Beacon.Builder()
-            .setId1(customUUID)
-            .setId2("")
-            .setId3("")
-            .setManufacturer(0x0118)
-            .setTxPower(-59)
-            .setDataFields(listOf(0L))
-            .build()
-        val beaconParser = BeaconParser()
-            .setBeaconLayout("m:2-3=beac,i:4-19,i:20-21,i:22-23,p:24-24,d:25-25")
-        val beaconTransmitter = BeaconTransmitter(context, beaconParser)
-        beaconTransmitter.startAdvertising(beacon)
-        Log.d(TAG_BEACON_ADVERTISING, "01 beacon advertising successful")
-        Log.d(TAG_BEACON_ADVERTISING, "customUUID: $beacon")
-    }
-
     private fun startBeaconScanService(){
 
         customUUID = AppPreferences.getStudyUUID(this)
@@ -317,22 +302,19 @@ class MainActivity : AppCompatActivity() {
          * * screenUnlockReceiver -> inits interventions if lock/unlock phone while social interaction
          * * bluetoothReceiver -> starts altbeacon advertising if bluetooth enables
          */
-        if(AppPreferences.getStudyStartMode(this).equals("A")){
-            // start study mode A
-            var screenUnlockReceiverStartModeA = ScreenUnlockReceiverStartModeA()
-            registerReceiver(screenUnlockReceiverStartModeA, filter)
-        } else{
-            // start study mode B
-            var screenUnlockReceiverStartModeB = ScreenUnlockReceiverStartModeB()
-            registerReceiver(screenUnlockReceiverStartModeB, filter)
-        }
+        unregisterReceivers()
+        val unlockReceiver = screenUnlockReceiver ?:
+            if(AppPreferences.getStudyStartMode(this).equals("A")){
+                // start study mode A
+                ScreenUnlockReceiverStartModeA()
+            } else{
+                // start study mode B
+                ScreenUnlockReceiverStartModeB()
+            }
+        screenUnlockReceiver = unlockReceiver
+        registerReceiver(unlockReceiver, filter)
         registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
-
-        /**
-         * asks user to enable location and bluetooth
-         */
-        enableBluetooth()
-        enableGPS()
+        receiverContext = this
 
         beaconManager = BeaconManager.getInstanceForApplication(this)
 
@@ -355,14 +337,20 @@ class MainActivity : AppCompatActivity() {
         // TODO: check if works
         BeaconManager.setRssiFilterImplClass(RunningAverageRssiFilter::class.java)
 
-        setUpForegroundService()
+        // library throws an exception if this is called while the scan service is already running
+        if(!beaconManager.isAnyConsumerBound){
+            setUpForegroundService()
+        }
 
         beaconManager.startMonitoring(region)
         beaconManager.startRangingBeacons(region)
 
         val regionViewModel = beaconManager.getRegionViewModel(region)
         //regionViewModel.rangedBeacons.observeForever(rangingObserver)
-        regionViewModel.regionState.observeForever(monitoringObserver)
+        if(activeMonitoringObserver == null){
+            regionViewModel.regionState.observeForever(monitoringObserver)
+            activeMonitoringObserver = monitoringObserver
+        }
 
         /**
          * accessibility service to check which app will be used while being social
@@ -370,8 +358,23 @@ class MainActivity : AppCompatActivity() {
         val serviceIntent = Intent(this, MyAccessibilityService::class.java)
         this.startService(serviceIntent)
 
-        //startBeaconTransmission(this)
+        bluetoothReceiver.startBeaconTransmission(this)
 
+    }
+
+    /**
+     * removes receivers of a previous start, so they are never registered twice
+     */
+    private fun unregisterReceivers(){
+        val context = receiverContext ?: return
+        for(receiver in listOfNotNull(screenUnlockReceiver, bluetoothReceiver)){
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (e: IllegalArgumentException) {
+                // already removed by the system
+            }
+        }
+        receiverContext = null
     }
 
     /**
@@ -541,41 +544,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * init BluetoothAdapter and check if enable
-     * if not, ask user to enable bluetooth
-     * not necessary to init BluetoothLeScanner/BluetoothAdapter for scan routine -> altbeacon library takes over
-     * required for BLE-Scan (beacon)
+     * runs start() as soon as bluetooth and location are enabled (both required for BLE-Scan)
+     * if one is disabled, asks user to enable it and continues when the user returns
+     * if user does not enable it, nothing is started and the user has to tap again
      */
-    @SuppressLint("MissingPermission")
-    private fun enableBluetooth(){
-        bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        bluetoothAdapter = bluetoothManager.adapter
-
-        while (!bluetoothAdapter.isEnabled){
-            // check if bluetooth is disabled, and enable
-            if(!bluetoothAdapter.isEnabled) {
-                val enableBtIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-                enableBtIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(enableBtIntent)
-            }
+    private fun startWhenReady(start: () -> Unit){
+        pendingStart = start
+        if(!isBluetoothEnabled()){
+            isRequestedSettingEnabled = ::isBluetoothEnabled
+            settingsRequest.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        } else if(!isGPSEnabled()){
+            isRequestedSettingEnabled = ::isGPSEnabled
+            settingsRequest.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } else{
+            pendingStart = null
+            start()
         }
     }
 
-    /**
-     * checks if location/gps is enable
-     * if not, ask user to enable location/gps
-     * required for BLE-Scan (beacon)
-     */
-    private fun enableGPS(){
-        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
-        while(!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)){
-            // check if GPS is disabled, and enable
-            if(!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)){
-                val enableGpsIntent = Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                enableGpsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(enableGpsIntent)
-            }
+    private var pendingStart: (() -> Unit)? = null
+    private var isRequestedSettingEnabled: () -> Boolean = { false }
+    private val settingsRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val start = pendingStart
+        pendingStart = null
+        if(start != null && isRequestedSettingEnabled()){
+            startWhenReady(start)
         }
+    }
+
+    private fun isBluetoothEnabled(): Boolean{
+        val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        return bluetoothManager.adapter.isEnabled
+    }
+
+    private fun isGPSEnabled(): Boolean{
+        val locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
     }
 
     /**

@@ -23,6 +23,7 @@ class BluetoothReceiver: BroadcastReceiver() {
     private val TAG = "BluetoothReceiver"
 
     private lateinit var customUUID: String
+    private var beaconTransmitter: BeaconTransmitter? = null
 
     override fun onReceive(context: Context, intent: Intent?) {
 
@@ -44,8 +45,10 @@ class BluetoothReceiver: BroadcastReceiver() {
     /**
      * transmit custom altbeacon
      * * other devices with app are scanning for this specific beacon
+     * * stops a running transmission first, so there is only one at a time
      */
-    private fun startBeaconTransmission(context: Context){
+    fun startBeaconTransmission(context: Context){
+        beaconTransmitter?.stopAdvertising()
         customUUID = AppPreferences.getStudyUUID(context)
         val beacon = Beacon.Builder()
             .setId1(customUUID)
@@ -57,8 +60,7 @@ class BluetoothReceiver: BroadcastReceiver() {
             .build()
         val beaconParser = BeaconParser()
             .setBeaconLayout("m:2-3=beac,i:4-19,i:20-21,i:22-23,p:24-24,d:25-25")
-        val beaconTransmitter = BeaconTransmitter(context, beaconParser)
-        beaconTransmitter.startAdvertising(beacon)
+        beaconTransmitter = BeaconTransmitter(context, beaconParser).apply { startAdvertising(beacon) }
         Log.d(ContentValues.TAG, "01 beacon advertising successful. customUUID = $beacon")
     }
 

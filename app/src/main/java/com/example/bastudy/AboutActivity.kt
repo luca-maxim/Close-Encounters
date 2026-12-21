@@ -99,7 +99,7 @@ class AboutActivity : AppCompatActivity() {
                 if(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q){
                     // 6+ (M)
                     intent = Intent(this, PermissionActivityM::class.java)
-                } else if(Build.VERSION.SDK_INT <= Build.VERSION_CODES.S){
+                } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.S){
                     // 10+ (Q)
                     intent = Intent(this, PermissionActivityQ::class.java)
                 } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU){

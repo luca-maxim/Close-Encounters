@@ -45,12 +45,9 @@ Requires Android Studio Giraffe (2022.3.1) or later, JDK 17, and two phones with
 
 1. On first launch, enter a four-digit group ID (the same on both phones of a dyad), the study duration, the day of the condition switch, and the starting condition.
 2. Grant all permissions. Turn on the accessibility service too: the app doesn't check it, but no app usage is logged without it.
-3. Register the participant and tap **start study**.
-4. Turn Bluetooth off and on once, because broadcasting only starts when Bluetooth is switched on.
+3. Register the participant and tap **start study**. If Bluetooth or location is off, the app asks to turn it on first.
 
-After a phone restart, open the app, choose **restart** in the menu, and turn Bluetooth off and on again.
-
-**Android 12 (API 31):** the setup doesn't ask for the Bluetooth permission ("Nearby devices"). Grant it in the system settings before starting the study.
+After a phone restart, open the app and choose **restart** in the menu.
 
 ## Code overview
 

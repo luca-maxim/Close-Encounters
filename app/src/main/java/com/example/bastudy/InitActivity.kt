@@ -35,8 +35,8 @@ class InitActivity: AppCompatActivity() {
 
         nextButton.setOnClickListener {
             val groupUUID = groupUUIDInput.text.toString()
-            val studyDuration = studyDurationInput.text.toString().toInt()
-            val switchStudyMode = switchModeInput.text.toString().toInt()
+            val studyDuration = studyDurationInput.text.toString().toIntOrNull()
+            val switchStudyMode = switchModeInput.text.toString().toIntOrNull()
             val studyMode: String =
                 (if(studyModeA_RadioButton.isChecked){
                     "A"
@@ -46,7 +46,7 @@ class InitActivity: AppCompatActivity() {
                     ""
                 }).toString()
 
-            if((studyDuration != null) && (switchStudyMode != null) && (groupUUID.length == 4) && (studyModeRadioGroup.getCheckedRadioButtonId() != -1)){
+            if((studyDuration != null) && (switchStudyMode != null) && groupUUID.matches(Regex("[0-9]{4}")) && (studyModeRadioGroup.getCheckedRadioButtonId() != -1)){
                 AppPreferences.setStudyDuration(this, studyDuration)
                 AppPreferences.setDaysTillStudyModeSwitch(this, switchStudyMode)
                 AppPreferences.setStudyStartMode(this, studyMode)
