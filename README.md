@@ -63,9 +63,6 @@ The source is in `app/src/main/java/com/example/bastudy/`.
 | `InitActivity.kt`, `RegistrationActivity.kt` | Study settings and participant registration |
 | `PermissionActivity*.kt` | Permission requests for each Android version |
 
-## Privacy
-
-The app collects sensitive data: age, gender, encounter times, and app usage. Obtain ethics approval and informed consent before using it, and restrict access with Firestore security rules.
 
 ## Citation
 
