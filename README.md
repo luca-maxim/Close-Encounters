@@ -19,14 +19,38 @@ Each phone starts in condition A or B and switches after a set number of days. D
 
 ## Setup
 
-Requires Android Studio Giraffe (2022.3.1) or later, JDK 17, and a phone with Android 9 (API 28) or later.
+Requires Android Studio Giraffe (2022.3.1) or later, JDK 17, and two phones with Android 9 (API 28) or later.
 
 1. Create a Firebase project with Firestore and register an Android app with the package name `com.example.bastudy`.
 2. Download its `google-services.json` into `app/`. The build fails without this file.
-3. Replace the survey links in `InternAttributes.kt` with your own.
-4. Open the repository in Android Studio, sync Gradle, and run the app.
+3. Set the Firestore rules. The app doesn't sign users in, so it needs permission to write, but nobody should be able to read:
 
-On first launch, enter the study settings: a four-digit group ID (the same on both phones of a dyad), the study duration, the day of the condition switch, and the starting condition. Then grant the requested permissions, register the participant, and tap **start study**. Turn Bluetooth off and on once, because broadcasting starts when Bluetooth is switched on.
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /{collection}/{id} {
+         allow create: if collection in
+           ['subjectAttributes', 'studyDurations', 'socialInteraction', 'phoneUse'];
+       }
+     }
+   }
+   ```
+
+4. Replace the survey links in `InternAttributes.kt` with your own. The app appends `&subjectID=…`, `&condition=…`, and `&interactionID=…`, so your links must already contain a `?`.
+5. Open the repository in Android Studio and set the Gradle JDK to 17 (Settings → Build, Execution, Deployment → Build Tools → Gradle). The Java version bundled with recent Android Studio releases is too new for this project.
+6. Sync Gradle and run the app on both phones.
+
+## Running a study
+
+1. On first launch, enter a four-digit group ID (the same on both phones of a dyad), the study duration, the day of the condition switch, and the starting condition.
+2. Grant all permissions. Turn on the accessibility service too: the app doesn't check it, but no app usage is logged without it.
+3. Register the participant and tap **start study**.
+4. Turn Bluetooth off and on once, because broadcasting only starts when Bluetooth is switched on.
+
+After a phone restart, open the app, choose **restart** in the menu, and turn Bluetooth off and on again.
+
+**Android 12 (API 31):** the setup doesn't ask for the Bluetooth permission ("Nearby devices"). Grant it in the system settings before starting the study.
 
 ## Code overview
 
