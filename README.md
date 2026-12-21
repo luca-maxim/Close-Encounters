@@ -6,11 +6,11 @@ Source code of the Android study app used in:
 > Luca-Maxim Meinhardt, Manuela Dragic, Ronja Lehle, Sophia Ppali, and Enrico Rukzio.
 > CHI '27, May 10–14, 2027, Pittsburgh, PA, USA. https://doi.org/10.1145/3856830.3875721
 
-The app detects when two study partners are together, logs their phone use during that time, and can show an overlay that makes them aware of it. The paper describes the study itself.
+The app detects when two study partners engage in a social encounter, logs their phone use during that time, and can show an overlay that makes them aware of it. 
 
 ## How it works
 
-1. **Detect encounters:** Both phones of a dyad broadcast and scan for a shared Bluetooth beacon ID. An encounter starts when the average estimated distance drops below 4 m.
+1. **Detect encounters:** Both phones of a dyad broadcast and scan for a shared Bluetooth beacon ID. An encounter starts when the average estimated distance drops below 3.6 m.
 2. **Log phone use:** During an encounter, the app records when the phone is unlocked and locked, and which apps are opened.
 3. **Intervene:** In condition B, unlocking the phone during an encounter shows an awareness overlay. Condition A only logs.
 4. **Survey:** After an encounter with phone use, a notification links to an online questionnaire.
