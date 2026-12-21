@@ -1,0 +1,12 @@
+.gradle/
+.idea/
+build/
+captures/
+.cxx/
+.externalNativeBuild/
+*.iml
+local.properties
+.DS_Store
+
+# Firebase config: add your own (see README)
+google-services.json
